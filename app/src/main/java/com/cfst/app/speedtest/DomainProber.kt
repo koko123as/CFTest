@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 import okhttp3.Dns
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
@@ -102,7 +103,9 @@ object DomainProber {
         if (!path.startsWith("/")) path = "/$path"
 
         try {
+            // HTTP/2 下 OkHttp 会丢弃 Upgrade/Connection 头，必须走 HTTP/1.1
             val client = baseClient.newBuilder()
+                .protocols(listOf(Protocol.HTTP_1_1))
                 .connectTimeout(2000, TimeUnit.MILLISECONDS)
                 .readTimeout(2000, TimeUnit.MILLISECONDS)
                 .dns(object : Dns {

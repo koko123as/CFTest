@@ -29,7 +29,12 @@ class IpRangeParser {
          */
         fun parseCidr(cidr: String): IpRange? {
             return try {
-                val parts = cidr.trim().split("/")
+                val raw = cidr.trim()
+                val parts = when {
+                    '/' in raw -> raw.split("/")
+                    ':' in raw -> listOf(raw, "128")
+                    else -> listOf(raw, "32")
+                }
                 if (parts.size != 2) return null
 
                 val ip = parts[0].trim()
@@ -66,9 +71,9 @@ class IpRangeParser {
                         networkAddress.add(BigInteger.ONE.shiftLeft(hostBits).subtract(BigInteger.ONE))
                     }
 
-                    // 对于 /128 这样的单个 IP，直接返回
-                    if (prefixLength == 128) {
-                        IpRange(networkAddress, networkAddress, isIpv6 = true)
+                    // /127、/128 没有网络/广播地址可排除
+                    if (prefixLength >= 127) {
+                        IpRange(networkAddress, broadcastAddress, isIpv6 = true)
                     } else {
                         // 排除网络地址和广播地址
                         IpRange(
@@ -86,11 +91,19 @@ class IpRangeParser {
                     val networkAddress = ipLong and mask
                     val broadcastAddress = networkAddress or mask.inv()
 
-                    IpRange(
-                        BigInteger.valueOf(networkAddress + 1),
-                        BigInteger.valueOf(broadcastAddress - 1),
-                        isIpv6 = false
-                    )
+                    if (prefixLength >= 31) {
+                        IpRange(
+                            BigInteger.valueOf(networkAddress),
+                            BigInteger.valueOf(broadcastAddress),
+                            isIpv6 = false
+                        )
+                    } else {
+                        IpRange(
+                            BigInteger.valueOf(networkAddress + 1),
+                            BigInteger.valueOf(broadcastAddress - 1),
+                            isIpv6 = false
+                        )
+                    }
                 }
             } catch (e: Exception) {
                 null

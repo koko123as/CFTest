@@ -19,8 +19,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.net.InetSocketAddress
-import java.net.Proxy
 
 /**
  * 测速 ViewModel
@@ -730,26 +728,11 @@ class SpeedTestViewModel(private val application: Application) : ViewModel() {
             try {
                 _statusMessage.value = "正在从 GitHub 获取最新 IP 地址..."
 
-                val clientBuilder = OkHttpClient.Builder()
+                // 自定义镜像网址是 URL 前缀，不是 HTTP 代理
+                val client = OkHttpClient.Builder()
                     .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
                     .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-                
-                // 注意：这里的代理设置是为 HTTP 代理准备的
-                // 但镜像网址本身是 HTTPS，所以代理设置可能不适用
-                if (_proxyUrl.value.isNotEmpty() && _useProxy.value) {
-                    try {
-                        val proxyParts = _proxyUrl.value.split(":")
-                        if (proxyParts.size >= 2) {
-                            val proxyHost = proxyParts[0].removePrefix("http://").removePrefix("https://")
-                            val proxyPort = proxyParts[1].toIntOrNull() ?: 8080
-                            val proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress(proxyHost, proxyPort))
-                            clientBuilder.proxy(proxy)
-                        }
-                    } catch (e: Exception) {
-                        // 忽略代理设置错误，继续使用直连
-                    }
-                }
-                val client = clientBuilder.build()
+                    .build()
 
                 val fileName = if (_useIpv6.value) "ipv6.txt" else "ip.txt"
                 var githubContent: String? = null
@@ -930,8 +913,6 @@ class SpeedTestViewModel(private val application: Application) : ViewModel() {
                 speedLimit = _speedLimit.value,
                 latencyLimit = _latencyLimit.value,
                 downloadTestCount = _downloadTestCount.value,
-                pingFirst = true,
-                maxConcurrentDownloads = 5,
                 maxConcurrentPings = _maxConcurrentPings.value,
                 enableTargetProbe = _enableTargetProbe.value,
                 targetDomain = _targetDomain.value,

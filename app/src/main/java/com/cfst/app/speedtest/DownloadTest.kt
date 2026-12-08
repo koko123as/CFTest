@@ -10,35 +10,27 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.round
 
 /**
- * 下载速度测试类
- * 参考 Windows 版 cfst.exe 的测速逻辑优化
- * 
- * Windows 原版逻辑：
- * - 下载测试时间：10 秒
- * - 使用单连接下载（不是多线程并发）
- * - 测速 URL：https://cf.xiu2.xyz/url (可自建)
- * - 计算方式：总字节数 / 实际耗时
+ * 下载速度测试：单连接在测试时长内循环拉取，按总字节数 / 实际耗时计算。
  */
 class DownloadTest {
 
     companion object {
-        // 下载测速 URL - 使用官方测速地址，同时改用 http 以避免由于国内 HTTPS SNI 阻断导致的连接重置，解决 cf.xiu2.xyz 403 Forbidden 的问题。
-        // bytes=50000000 代表单次请求 50MB。
+        // 走 http 以避开部分网络对 SNI 的阻断
         private const val DOWNLOAD_URL = "http://speed.cloudflare.com/__down?bytes=50000000"
         private const val HOST_NAME = "speed.cloudflare.com"
+        private const val USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
-        /**
-         * 创建 OkHttpClient 用于测速
-         * 使用自定义 DNS 解析强制请求发送到指定 IP
-         */
+        private val baseClient = OkHttpClient.Builder()
+            .connectTimeout(5, TimeUnit.SECONDS)
+            .readTimeout(5, TimeUnit.SECONDS)
+            .writeTimeout(5, TimeUnit.SECONDS)
+            .build()
+
         private fun createClientForIp(ip: String): OkHttpClient {
-            return OkHttpClient.Builder()
-                .connectTimeout(5, TimeUnit.SECONDS)
-                .readTimeout(10, TimeUnit.SECONDS)
-                .writeTimeout(5, TimeUnit.SECONDS)
+            return baseClient.newBuilder()
                 .dns(object : Dns {
                     override fun lookup(hostname: String): List<InetAddress> {
-                        // 强制将测速域名的 DNS 解析结果指向我们要测速的 Cloudflare IP
                         if (hostname == HOST_NAME) {
                             return try {
                                 listOf(InetAddress.getByName(ip))
@@ -53,69 +45,51 @@ class DownloadTest {
         }
 
         /**
-         * 执行下载速度测试（挂起函数）
-         *
-         * 参考 Windows 原版 cfst.exe 的逻辑：
-         * - 单连接下载（不是多线程并发）
-         * - 下载时长默认 10 秒
-         * - 持续读取数据直到超时或完成，如果不到10秒就下载完了，则继续发起请求
-         *
-         * @param ip 目标 IP 地址
-         * @param testDurationMs 测试时长 (毫秒)，默认 10000ms (10 秒)
+         * @param shouldStop 返回 true 时立即结束测速，已下载部分仍参与计算
          * @return 下载速度 (MB/s)，失败返回 0.0
          */
         suspend fun testDownloadSpeed(
             ip: String,
-            testDurationMs: Long = 10000  // 改为 10 秒，与 Windows 原版一致
+            testDurationMs: Long = 10000,
+            shouldStop: () -> Boolean = { false }
         ): Double = withContext(Dispatchers.IO) {
             val client = createClientForIp(ip)
 
             var downloadedBytes = 0L
-            var actualElapsedMs = 0L
-
             val downloadStartTime = System.currentTimeMillis()
             val deadline = downloadStartTime + testDurationMs
 
+            fun keepGoing() = System.currentTimeMillis() < deadline && !shouldStop()
+
             try {
-                // 通过 while 循环保持测速，直到 10 秒倒计时结束。应对 Gigabit 带宽 50MB 瞬间跑完的情况。
-                while (System.currentTimeMillis() < deadline) {
+                while (keepGoing()) {
                     val request = Request.Builder()
                         .url(DOWNLOAD_URL)
-                        .header("Host", HOST_NAME)
-                        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+                        .header("User-Agent", USER_AGENT)
                         .header("Accept", "*/*")
                         .header("Connection", "close")
                         .build()
 
-                    val response = client.newCall(request).execute()
-
-                    if (response.isSuccessful) {
-                        response.body?.byteStream()?.use { inputStream ->
-                            val buffer = ByteArray(131072) // 128KB 缓冲区
-                            var bytesRead: Int
-
-                            while (System.currentTimeMillis() < deadline) {
-                                bytesRead = inputStream.read(buffer)
-                                if (bytesRead == -1) break
-                                downloadedBytes += bytesRead
-                            }
+                    val finished = client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) return@use true
+                        val inputStream = response.body?.byteStream() ?: return@use true
+                        val buffer = ByteArray(131072)
+                        while (keepGoing()) {
+                            val bytesRead = inputStream.read(buffer)
+                            if (bytesRead == -1) break
+                            downloadedBytes += bytesRead
                         }
-                    } else {
-                        // 如果响应失败 (如 403 Forbidden)，直接跳出防止无效死循环空跑
-                        break
+                        false
                     }
+                    if (finished) break
                 }
-
-                actualElapsedMs = System.currentTimeMillis() - downloadStartTime
             } catch (e: Exception) {
-                // 如果是发生超时/中断等异常，我们仍可以拿已下载的字节数计算速度
-                actualElapsedMs = System.currentTimeMillis() - downloadStartTime
+                // 超时或中断时保留已下载的字节数
             }
 
-            // 计算下载速度
+            val actualElapsedMs = System.currentTimeMillis() - downloadStartTime
             if (actualElapsedMs > 0 && downloadedBytes > 0) {
-                val speedBps = (downloadedBytes * 1000.0) / actualElapsedMs
-                val speedMBps = speedBps / (1024 * 1024)
+                val speedMBps = (downloadedBytes * 1000.0) / actualElapsedMs / (1024 * 1024)
                 round(speedMBps * 100) / 100
             } else {
                 0.0
