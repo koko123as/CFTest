@@ -109,9 +109,9 @@ object GitHubUploader {
                         val isPrivate = body.get("private")?.asBoolean ?: false
                         val canPush = body.getAsJsonObject("permissions")?.get("push")?.asBoolean ?: false
                         when {
-                            !isPrivate -> "连接成功，但仓库是公开的，所有人都能看到结果"
                             !canPush -> "连接成功，但 Token 没有写入权限"
-                            else -> "连接成功：私有仓库，可写入"
+                            isPrivate -> "连接成功：私有仓库，可写入"
+                            else -> "连接成功：公开仓库，可写入，结果所有人可见"
                         }
                     }
                     401 -> "Token 无效或已过期"
@@ -126,7 +126,7 @@ object GitHubUploader {
 
     private fun putFile(settings: GitHubUploadSettings, path: String, content: String, message: String): String? {
         val repo = settings.repo.trim()
-        val branch = settings.branch.trim().ifEmpty { "main" }
+        val branch = settings.branch.trim().ifEmpty { GitHubUploadSettings.DEFAULT_BRANCH }
         val sha = existingSha(settings, path, branch)
         val body = JsonObject().apply {
             addProperty("message", message)

@@ -6,12 +6,12 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
 /**
- * 上传到 GitHub 私有仓库的设置，Token 用 Android Keystore 加密保存
+ * 上传到 GitHub 仓库的设置，默认写入本项目的 results 分支，Token 用 Android Keystore 加密保存
  */
 data class GitHubUploadSettings(
     val enabled: Boolean = false,
-    val repo: String = "",
-    val branch: String = "main",
+    val repo: String = DEFAULT_REPO,
+    val branch: String = DEFAULT_BRANCH,
     val directory: String = "results",
     val token: String = ""
 ) {
@@ -19,6 +19,9 @@ data class GitHubUploadSettings(
         get() = repo.trim().matches(Regex("[\\w.-]+/[\\w.-]+")) && token.isNotBlank()
 
     companion object {
+        const val DEFAULT_REPO = "koko123as/CFTest"
+        const val DEFAULT_BRANCH = "results"
+
         private const val PREFS = "github_upload_secure"
         private const val KEY_ENABLED = "enabled"
         private const val KEY_REPO = "repo"
@@ -44,8 +47,8 @@ data class GitHubUploadSettings(
                 val p = prefs(context)
                 GitHubUploadSettings(
                     enabled = p.getBoolean(KEY_ENABLED, false),
-                    repo = p.getString(KEY_REPO, "") ?: "",
-                    branch = p.getString(KEY_BRANCH, "main") ?: "main",
+                    repo = p.getString(KEY_REPO, DEFAULT_REPO) ?: DEFAULT_REPO,
+                    branch = p.getString(KEY_BRANCH, DEFAULT_BRANCH) ?: DEFAULT_BRANCH,
                     directory = p.getString(KEY_DIRECTORY, "results") ?: "results",
                     token = p.getString(KEY_TOKEN, "") ?: ""
                 )

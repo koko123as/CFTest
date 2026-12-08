@@ -49,7 +49,7 @@ fun GitHubUploadSection() {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = "结果上传到 GitHub 私有仓库", fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text(text = "结果上传到 GitHub", fontSize = 14.sp, modifier = Modifier.weight(1f))
             Switch(checked = enabled, onCheckedChange = {
                 enabled = it
                 GitHubUploadSettings.save(context, current())
@@ -116,7 +116,7 @@ fun GitHubUploadSection() {
                 )
             }
             Text(
-                text = "每次定时测速后写入 latest.json 和 history/年-月/ 下的历史文件。Token 只需该仓库的 Contents 读写权限，加密保存在本机。",
+                text = "每次定时测速后写入 latest.json 和 history/年-月/ 下的历史文件。默认写入本项目的 results 分支。Token 只需该仓库的 Contents 读写权限，加密保存在本机。",
                 fontSize = 11.sp,
                 color = Color.Gray
             )
