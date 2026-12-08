@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.time.Duration.Companion.seconds
 import com.cfst.app.model.SpeedTestResult
+import com.cfst.app.ui.AutoTestSettingsCard
 import com.cfst.app.speedtest.SpeedTestEngine
 import com.cfst.app.viewmodel.SpeedTestViewModel
 
@@ -933,6 +934,8 @@ fun EnhancedSettingsDialog(
                         }
                     }
                 }
+
+                AutoTestSettingsCard()
             }
         },
         confirmButton = {

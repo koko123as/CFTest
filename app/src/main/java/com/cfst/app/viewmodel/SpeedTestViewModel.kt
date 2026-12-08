@@ -8,6 +8,9 @@ import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.cfst.app.autotest.AutoTestState
+import com.cfst.app.data.AppPrefs
+import com.cfst.app.data.BuiltInIpRanges
 import com.cfst.app.model.SpeedTestResult
 import com.cfst.app.speedtest.SpeedTestEngine
 import com.cfst.app.utils.IpRangeParser
@@ -28,132 +31,9 @@ class SpeedTestViewModel(private val application: Application) : ViewModel() {
     // 测速引擎
     private val engine = SpeedTestEngine()
     
-    // 内置 IPv4 IP 范围
-    private val builtInIpv4Ranges = """173.245.48.0/20
-103.21.244.0/22
-103.22.200.0/22
-103.31.4.0/22
-141.101.64.0/18
-108.162.192.0/18
-190.93.240.0/20
-188.114.96.0/20
-197.234.240.0/22
-198.41.128.0/17
-162.158.0.0/15
-104.16.0.0/12
-172.64.0.0/17
-172.64.128.0/18
-172.64.192.0/19
-172.64.224.0/22
-172.64.229.0/24
-172.64.230.0/23
-172.64.232.0/21
-172.64.240.0/21
-172.64.248.0/21
-172.65.0.0/16
-172.66.0.0/16
-172.67.0.0/16
-131.0.72.0/22""".trimIndent()
-    
-    // 内置 IPv6 IP 范围
-    private val builtInIpv6Ranges = """2400:cb00:2049::/48
-2400:cb00:f00e::/48
-2606:4700::/32
-2606:4700:10::/48
-2606:4700:130::/48
-2606:4700:3000::/48
-2606:4700:3001::/48
-2606:4700:3002::/48
-2606:4700:3003::/48
-2606:4700:3004::/48
-2606:4700:3005::/48
-2606:4700:3006::/48
-2606:4700:3007::/48
-2606:4700:3008::/48
-2606:4700:3009::/48
-2606:4700:3010::/48
-2606:4700:3011::/48
-2606:4700:3012::/48
-2606:4700:3013::/48
-2606:4700:3014::/48
-2606:4700:3015::/48
-2606:4700:3016::/48
-2606:4700:3017::/48
-2606:4700:3018::/48
-2606:4700:3019::/48
-2606:4700:3020::/48
-2606:4700:3021::/48
-2606:4700:3022::/48
-2606:4700:3023::/48
-2606:4700:3024::/48
-2606:4700:3025::/48
-2606:4700:3026::/48
-2606:4700:3027::/48
-2606:4700:3028::/48
-2606:4700:3029::/48
-2606:4700:3030::/48
-2606:4700:3031::/48
-2606:4700:3032::/48
-2606:4700:3033::/48
-2606:4700:3034::/48
-2606:4700:3035::/48
-2606:4700:3036::/48
-2606:4700:3037::/48
-2606:4700:3038::/48
-2606:4700:3039::/48
-2606:4700:a0::/48
-2606:4700:a1::/48
-2606:4700:a8::/48
-2606:4700:a9::/48
-2606:4700:a::/48
-2606:4700:b::/48
-2606:4700:c::/48
-2606:4700:d0::/48
-2606:4700:d1::/48
-2606:4700:d::/48
-2606:4700:e0::/48
-2606:4700:e1::/48
-2606:4700:e2::/48
-2606:4700:e3::/48
-2606:4700:e4::/48
-2606:4700:e5::/48
-2606:4700:e6::/48
-2606:4700:e7::/48
-2606:4700:e::/48
-2606:4700:f1::/48
-2606:4700:f2::/48
-2606:4700:f3::/48
-2606:4700:f4::/48
-2606:4700:f5::/48
-2606:4700:f::/48
-2803:f800:50::/48
-2803:f800:51::/48
-2a06:98c1:3100::/48
-2a06:98c1:3101::/48
-2a06:98c1:3102::/48
-2a06:98c1:3103::/48
-2a06:98c1:3104::/48
-2a06:98c1:3105::/48
-2a06:98c1:3106::/48
-2a06:98c1:3107::/48
-2a06:98c1:3108::/48
-2a06:98c1:3109::/48
-2a06:98c1:310a::/48
-2a06:98c1:310b::/48
-2a06:98c1:310c::/48
-2a06:98c1:310d::/48
-2a06:98c1:310e::/48
-2a06:98c1:310f::/48
-2a06:98c1:3120::/48
-2a06:98c1:3121::/48
-2a06:98c1:3122::/48
-2a06:98c1:3123::/48
-2a06:98c1:3200::/48
-2a06:98c1:50::/48
-2a06:98c1:51::/48
-2a06:98c1:54::/48
-2a06:98c1:58::/48""".trimIndent()
-    
+    private val builtInIpv4Ranges = BuiltInIpRanges.IPV4
+    private val builtInIpv6Ranges = BuiltInIpRanges.IPV6
+
     // UI 状态
     private val _isTesting = MutableStateFlow(false)
     val isTesting: StateFlow<Boolean> = _isTesting.asStateFlow()
@@ -251,32 +131,32 @@ class SpeedTestViewModel(private val application: Application) : ViewModel() {
     
     companion object {
         // 本地存储 IP 和版本信息的键
-        private const val IP_FILE_KEY = "ip_file_content"
-        private const val IP_VERSION_KEY = "ip_version_info"
-        private const val IP_UPDATE_TIME_KEY = "ip_update_time"
-        private const val IPV4_FILE_KEY = "ipv4_file_content"
-        private const val IPV6_FILE_KEY = "ipv6_file_content"
-        private const val IPV4_UPDATE_TIME_KEY = "ipv4_update_time"
-        private const val IPV6_UPDATE_TIME_KEY = "ipv6_update_time"
-        private const val CLOUDFLARE_IPV4_URL = "https://www.cloudflare.com/ips-v4"
-        private const val CLOUDFLARE_IPV6_URL = "https://www.cloudflare.com/ips-v6"
+        private const val IP_FILE_KEY = AppPrefs.IP_FILE_KEY
+        private const val IP_VERSION_KEY = AppPrefs.IP_VERSION_KEY
+        private const val IP_UPDATE_TIME_KEY = AppPrefs.IP_UPDATE_TIME_KEY
+        private const val IPV4_FILE_KEY = AppPrefs.IPV4_FILE_KEY
+        private const val IPV6_FILE_KEY = AppPrefs.IPV6_FILE_KEY
+        private const val IPV4_UPDATE_TIME_KEY = AppPrefs.IPV4_UPDATE_TIME_KEY
+        private const val IPV6_UPDATE_TIME_KEY = AppPrefs.IPV6_UPDATE_TIME_KEY
+        private const val CLOUDFLARE_IPV4_URL = AppPrefs.CLOUDFLARE_IPV4_URL
+        private const val CLOUDFLARE_IPV6_URL = AppPrefs.CLOUDFLARE_IPV6_URL
         // 历史记录相关键
-        private const val HISTORY_RECORDS_KEY = "history_records"
+        private const val HISTORY_RECORDS_KEY = AppPrefs.HISTORY_RECORDS_KEY
         // 全量配置持久化键
-        private const val PREF_TEST_COUNT = "pref_test_count"
-        private const val PREF_PING_COUNT = "pref_ping_count"
-        private const val PREF_MAX_CONCURRENT_PINGS = "pref_max_concurrent_pings"
-        private const val PREF_ENABLE_DOWNLOAD_TEST = "pref_enable_download_test"
-        private const val PREF_DOWNLOAD_TEST_COUNT = "pref_download_test_count"
-        private const val PREF_DOWNLOAD_DURATION = "pref_download_duration"
-        private const val PREF_SPEED_LIMIT = "pref_speed_limit"
-        private const val PREF_LATENCY_LIMIT = "pref_latency_limit"
-        private const val PREF_USE_PROXY = "pref_use_proxy"
-        private const val PREF_PROXY_URL = "pref_proxy_url"
-        private const val PREF_USE_IPV6 = "pref_use_ipv6"
-        private const val PREF_ENABLE_TARGET_PROBE = "pref_enable_target_probe"
-        private const val PREF_TARGET_DOMAIN = "pref_target_domain"
-        private const val PREF_TARGET_WS_PATH = "pref_target_ws_path"
+        private const val PREF_TEST_COUNT = AppPrefs.PREF_TEST_COUNT
+        private const val PREF_PING_COUNT = AppPrefs.PREF_PING_COUNT
+        private const val PREF_MAX_CONCURRENT_PINGS = AppPrefs.PREF_MAX_CONCURRENT_PINGS
+        private const val PREF_ENABLE_DOWNLOAD_TEST = AppPrefs.PREF_ENABLE_DOWNLOAD_TEST
+        private const val PREF_DOWNLOAD_TEST_COUNT = AppPrefs.PREF_DOWNLOAD_TEST_COUNT
+        private const val PREF_DOWNLOAD_DURATION = AppPrefs.PREF_DOWNLOAD_DURATION
+        private const val PREF_SPEED_LIMIT = AppPrefs.PREF_SPEED_LIMIT
+        private const val PREF_LATENCY_LIMIT = AppPrefs.PREF_LATENCY_LIMIT
+        private const val PREF_USE_PROXY = AppPrefs.PREF_USE_PROXY
+        private const val PREF_PROXY_URL = AppPrefs.PREF_PROXY_URL
+        private const val PREF_USE_IPV6 = AppPrefs.PREF_USE_IPV6
+        private const val PREF_ENABLE_TARGET_PROBE = AppPrefs.PREF_ENABLE_TARGET_PROBE
+        private const val PREF_TARGET_DOMAIN = AppPrefs.PREF_TARGET_DOMAIN
+        private const val PREF_TARGET_WS_PATH = AppPrefs.PREF_TARGET_WS_PATH
         
         /**
          * ViewModel Factory
@@ -301,6 +181,11 @@ class SpeedTestViewModel(private val application: Application) : ViewModel() {
             loadLocalIpRanges()
             // 应用启动时加载历史记录
             loadHistoryRecords()
+            launch {
+                AutoTestState.historyVersion.collect { version ->
+                    if (version > 0) loadHistoryRecords()
+                }
+            }
             // 应用启动时加载全量持久化配置
             try {
                 val prefs = application.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
@@ -452,25 +337,12 @@ class SpeedTestViewModel(private val application: Application) : ViewModel() {
      */
     private fun loadHistoryRecords() {
         viewModelScope.launch {
-            try {
-                val sharedPreferences = application.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-                val historyJson = sharedPreferences.getString(HISTORY_RECORDS_KEY, "[]") ?: "[]"
-                
-                val gson = com.google.gson.Gson()
-                val type = com.google.gson.reflect.TypeToken.getParameterized(List::class.java, String::class.java).type
-                val jsonStringList = gson.fromJson<List<String>>(historyJson, type)
-                
-                val historyRecords = jsonStringList.mapNotNull { jsonStr ->
-                    try {
-                        val resultType = com.google.gson.reflect.TypeToken.getParameterized(List::class.java, SpeedTestResult::class.java).type
-                        gson.fromJson<List<SpeedTestResult>>(jsonStr, resultType)
-                    } catch (e: Exception) {
-                        null
-                    }
+            _historyRecords.value = withContext(Dispatchers.IO) {
+                try {
+                    AppPrefs.loadHistory(application)
+                } catch (e: Exception) {
+                    emptyList()
                 }
-                _historyRecords.value = historyRecords
-            } catch (e: Exception) {
-                _historyRecords.value = emptyList()
             }
         }
     }
@@ -479,18 +351,10 @@ class SpeedTestViewModel(private val application: Application) : ViewModel() {
      * 保存历史记录到本地存储
      */
     private fun saveHistoryRecordsToStorage() {
-        viewModelScope.launch {
+        val records = _historyRecords.value
+        viewModelScope.launch(Dispatchers.IO) {
             try {
-                val gson = com.google.gson.Gson()
-                val jsonStringList = _historyRecords.value.map { recordList ->
-                    gson.toJson(recordList)
-                }
-                val historyJson = gson.toJson(jsonStringList)
-                val sharedPreferences = application.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
-                with(sharedPreferences.edit()) {
-                    putString(HISTORY_RECORDS_KEY, historyJson)
-                    apply()
-                }
+                AppPrefs.saveHistory(application, records)
             } catch (e: Exception) {
                 _statusMessage.value = "保存历史记录失败：${e.message}"
             }
@@ -900,6 +764,11 @@ class SpeedTestViewModel(private val application: Application) : ViewModel() {
             return
         }
 
+        if (!AutoTestState.tryAcquire()) {
+            _statusMessage.value = "定时测速正在后台运行，请稍后再试"
+            return
+        }
+
         viewModelScope.launch {
             _isTesting.value = true
             _results.value = emptyList()
@@ -959,6 +828,8 @@ class SpeedTestViewModel(private val application: Application) : ViewModel() {
             } catch (e: Exception) {
                 _isTesting.value = false
                 _statusMessage.value = "测速失败：${e.message}"
+            } finally {
+                AutoTestState.release()
             }
         }
     }
