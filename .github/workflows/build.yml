@@ -27,13 +27,19 @@ jobs:
       - name: Prepare signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "::error::Missing secret KEYSTORE_BASE64 / KEYSTORE_PASSWORD, cannot sign release APK"
             exit 1
           fi
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
-          echo "CFTEST_KEYSTORE_PATH=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/release.p12"
+          echo "keystore bytes: $(stat -c %s "$RUNNER_TEMP/release.p12") sha256: $(sha256sum "$RUNNER_TEMP/release.p12" | cut -c1-16)"
+          keytool -importkeystore -noprompt \
+            -srckeystore "$RUNNER_TEMP/release.p12" -srcstoretype pkcs12 -srcstorepass "$KEYSTORE_PASSWORD" \
+            -destkeystore "$RUNNER_TEMP/release.jks" -deststoretype JKS \
+            -deststorepass "$KEYSTORE_PASSWORD" -destkeypass "$KEYSTORE_PASSWORD"
+          echo "CFTEST_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
       - name: Build release APK
         env:
