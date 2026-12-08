@@ -64,6 +64,7 @@ fun SpeedTestApp(application: android.app.Application) {
     val statusMessage by viewModel.statusMessage.collectAsState()
     val useIpv6 by viewModel.useIpv6.collectAsState()
     val sortByLatency by viewModel.sortByLatency.collectAsState()
+    val isUploading by viewModel.isUploading.collectAsState()
 
     var showSettings by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
@@ -152,6 +153,8 @@ fun SpeedTestApp(application: android.app.Application) {
                 sortByLatency = sortByLatency,
                 onToggleSort = { viewModel.updateSortByLatency(!sortByLatency) },
                 onExportClick = { showExportDialog = true },
+                onUploadClick = { viewModel.uploadResults(results) },
+                isUploading = isUploading,
                 onCopyClick = { ip -> viewModel.copyIp(ip) }
             )
         }
@@ -316,6 +319,8 @@ fun ColumnScope.ResultsWorkspace(
     sortByLatency: Boolean,
     onToggleSort: () -> Unit,
     onExportClick: () -> Unit,
+    onUploadClick: () -> Unit,
+    isUploading: Boolean,
     onCopyClick: (String) -> Unit
 ) {
     Card(
@@ -356,6 +361,19 @@ fun ColumnScope.ResultsWorkspace(
                         Text(
                             text = if (sortByLatency) "延迟优先" else "速度优先",
                             fontSize = 12.sp
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onUploadClick,
+                        enabled = results.isNotEmpty() && !isUploading,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CloudUpload,
+                            contentDescription = "上传到 GitHub",
+                            tint = if (results.isNotEmpty() && !isUploading) Color(0xFF1976D2) else Color.Gray,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
 
@@ -1107,6 +1125,7 @@ fun HistoryDialog(
     onDismiss: () -> Unit
 ) {
     val historyRecords by viewModel.historyRecords.collectAsState()
+    val isUploading by viewModel.isUploading.collectAsState()
     var expandedRecordTime by remember { mutableStateOf<Long?>(null) }
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
@@ -1200,6 +1219,19 @@ fun HistoryDialog(
                                                     text = firstResult.getTestTimeFormatted(),
                                                     fontSize = 11.sp,
                                                     color = Color.Gray
+                                                )
+                                            }
+
+                                            IconButton(
+                                                onClick = { viewModel.uploadResults(record) },
+                                                enabled = !isUploading,
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.CloudUpload,
+                                                    contentDescription = "上传到 GitHub",
+                                                    tint = if (isUploading) Color.Gray else Color(0xFF1976D2),
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
 

@@ -237,14 +237,14 @@ fun AutoTestSettingsCard() {
                     }
                 }
 
-                GitHubUploadSection()
-
                 Text(
                     text = "使用当前测速参数和 IP 列表，多轮结果合并后存入历史记录。部分国产系统需允许自启动并关闭电池优化。",
                     fontSize = 11.sp,
                     color = Color.Gray
                 )
             }
+
+            GitHubUploadSection()
         }
     }
 }

@@ -1,5 +1,8 @@
 package com.cfst.app.upload
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Base64
 import com.cfst.app.model.SpeedTestResult
 import com.cfst.app.speedtest.SpeedTestEngine
@@ -29,7 +32,11 @@ object GitHubUploader {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    const val SOURCE_SCHEDULED = "scheduled"
+    const val SOURCE_MANUAL = "manual"
+
     data class RunInfo(
+        val source: String,
         val startedAt: Long,
         val finishedAt: Long,
         val rounds: Int,
@@ -44,6 +51,7 @@ object GitHubUploader {
         val root = JsonObject().apply {
             addProperty("schema", 1)
             addProperty("app", "CFTest")
+            addProperty("source", info.source)
             addProperty("startedAt", isoFormat.format(Date(info.startedAt)))
             addProperty("finishedAt", isoFormat.format(Date(info.finishedAt)))
             addProperty("timeZone", TimeZone.getDefault().id)
@@ -67,6 +75,18 @@ object GitHubUploader {
         return gson.toJson(root)
     }
 
+    fun networkLabel(context: Context): String {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return "unknown"
+        val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork) ?: return "none"
+        return when {
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "vpn"
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+            else -> "other"
+        }
+    }
+
     private fun toJson(result: SpeedTestResult): JsonObject = JsonObject().apply {
         addProperty("ip", result.ipAddress)
         addProperty("colo", result.regionCode)
@@ -82,12 +102,12 @@ object GitHubUploader {
     /**
      * 返回 null 表示成功，否则为错误说明
      */
-    fun upload(settings: GitHubUploadSettings, report: String, finishedAt: Long): String? {
+    fun upload(settings: GitHubUploadSettings, report: String, finishedAt: Long, source: String): String? {
         if (!settings.isComplete) return "GitHub 上传设置不完整"
         val dir = settings.directory.trim().trim('/').let { if (it.isEmpty()) "" else "$it/" }
         val stamp = SimpleDateFormat("yyyy-MM-dd_HHmmss", Locale.US).format(Date(finishedAt))
         val month = SimpleDateFormat("yyyy-MM", Locale.US).format(Date(finishedAt))
-        val message = "chore: speed test result $stamp"
+        val message = "chore: $source speed test result $stamp"
         return try {
             putFile(settings, "${dir}history/$month/$stamp.json", report, message)
                 ?: putFile(settings, "${dir}latest.json", report, message)

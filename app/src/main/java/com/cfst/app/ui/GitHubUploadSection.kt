@@ -49,14 +49,14 @@ fun GitHubUploadSection() {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = "结果上传到 GitHub", fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text(text = "定时测速结果自动上传到 GitHub", fontSize = 14.sp, modifier = Modifier.weight(1f))
             Switch(checked = enabled, onCheckedChange = {
                 enabled = it
                 GitHubUploadSettings.save(context, current())
             })
         }
 
-        if (enabled) {
+        run {
             OutlinedTextField(
                 value = repo,
                 onValueChange = { repo = it },
@@ -116,7 +116,7 @@ fun GitHubUploadSection() {
                 )
             }
             Text(
-                text = "每次定时测速后写入 latest.json 和 history/年-月/ 下的历史文件。默认写入本项目的 results 分支。Token 只需该仓库的 Contents 读写权限，加密保存在本机。",
+                text = "每次定时测速后自动写入 latest.json 和 history/年-月/ 下的历史文件。默认写入本项目的 results 分支。手动测速结果可在结果区或历史记录里点上传按钮自行选择上传（仓库和 Token 用这里的设置）。Token 只需该仓库的 Contents 读写权限，加密保存在本机。",
                 fontSize = 11.sp,
                 color = Color.Gray
             )

@@ -128,10 +128,11 @@ class AutoTestService : Service() {
             }
             val uploadStatus = uploadIfEnabled(
                 GitHubUploader.RunInfo(
+                    source = GitHubUploader.SOURCE_SCHEDULED,
                     startedAt = startedAt,
                     finishedAt = System.currentTimeMillis(),
                     rounds = completedRounds,
-                    network = networkLabel(),
+                    network = GitHubUploader.networkLabel(this),
                     ipVersion = if (useIpv6) "IPv6" else "IPv4",
                     config = config,
                     error = lastError
@@ -152,19 +153,8 @@ class AutoTestService : Service() {
         if (!settings.enabled) return null
         reportProgress("正在上传到 GitHub...", force = true)
         val report = GitHubUploader.buildReport(info, results)
-        return GitHubUploader.upload(settings, report, info.finishedAt)?.let { "GitHub：$it" }
+        return GitHubUploader.upload(settings, report, info.finishedAt, info.source)?.let { "GitHub：$it" }
             ?: "已上传到 GitHub"
-    }
-
-    private fun networkLabel(): String {
-        val connectivity = getSystemService(ConnectivityManager::class.java) ?: return "unknown"
-        val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork) ?: return "none"
-        return when {
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
-            else -> "other"
-        }
     }
 
     private fun reportProgress(text: String, force: Boolean = false) {

@@ -12,6 +12,8 @@ import com.cfst.app.autotest.AutoTestState
 import com.cfst.app.data.AppPrefs
 import com.cfst.app.data.BuiltInIpRanges
 import com.cfst.app.model.SpeedTestResult
+import com.cfst.app.upload.GitHubUploadSettings
+import com.cfst.app.upload.GitHubUploader
 import com.cfst.app.speedtest.SpeedTestEngine
 import com.cfst.app.utils.IpRangeParser
 import kotlinx.coroutines.Dispatchers
@@ -375,6 +377,42 @@ class SpeedTestViewModel(private val application: Application) : ViewModel() {
             _historyRecords.value = newHistory
             _statusMessage.value = "已保存本次测速结果到历史记录 (${_historyRecords.value.size} 条)"
             saveHistoryRecordsToStorage()
+        }
+    }
+
+    private val _isUploading = MutableStateFlow(false)
+    val isUploading: StateFlow<Boolean> = _isUploading.asStateFlow()
+
+    /**
+     * 手动把一组结果上传到 GitHub，定时测速的结果由后台服务自动上传
+     */
+    fun uploadResults(results: List<SpeedTestResult>) {
+        if (results.isEmpty() || _isUploading.value) return
+        viewModelScope.launch {
+            _isUploading.value = true
+            val message = withContext(Dispatchers.IO) {
+                val settings = GitHubUploadSettings.load(application)
+                if (!settings.isComplete) {
+                    "请先在设置的定时自动测速中填写 GitHub 仓库和 Token"
+                } else {
+                    val info = GitHubUploader.RunInfo(
+                        source = GitHubUploader.SOURCE_MANUAL,
+                        startedAt = results.minOf { it.testTime },
+                        finishedAt = results.maxOf { it.testTime },
+                        rounds = 1,
+                        network = GitHubUploader.networkLabel(application),
+                        ipVersion = if (_useIpv6.value) "IPv6" else "IPv4",
+                        config = AppPrefs.loadTestConfig(application),
+                        error = null
+                    )
+                    val report = GitHubUploader.buildReport(info, results)
+                    GitHubUploader.upload(settings, report, info.finishedAt, info.source)
+                        ?: "已上传 ${results.size} 个结果到 GitHub"
+                }
+            }
+            _isUploading.value = false
+            _statusMessage.value = message
+            Toast.makeText(application, message, Toast.LENGTH_SHORT).show()
         }
     }
 
