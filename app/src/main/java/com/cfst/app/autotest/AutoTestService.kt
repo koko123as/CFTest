@@ -12,6 +12,8 @@ import androidx.core.app.ServiceCompat
 import com.cfst.app.data.AppPrefs
 import com.cfst.app.model.SpeedTestResult
 import com.cfst.app.speedtest.SpeedTestEngine
+import com.cfst.app.upload.GitHubUploadSettings
+import com.cfst.app.upload.GitHubUploader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -89,8 +91,10 @@ class AutoTestService : Service() {
 
         AutoTestState.setRunning(true)
         try {
+            val startedAt = System.currentTimeMillis()
+            val useIpv6 = AppPrefs.loadUseIpv6(this)
             val config = AppPrefs.loadTestConfig(this)
-            val ranges = AppPrefs.loadIpRanges(this, AppPrefs.loadUseIpv6(this))
+            val ranges = AppPrefs.loadIpRanges(this, useIpv6)
             val allResults = mutableListOf<SpeedTestResult>()
             var lastError: String? = null
             var completedRounds = 0
@@ -122,16 +126,50 @@ class AutoTestService : Service() {
                 AppPrefs.prependHistory(this, merged)
                 AutoTestState.notifyHistoryChanged()
             }
-            AutoTestNotifier.showResult(this, merged.firstOrNull(), merged.size, completedRounds, lastError)
+            val uploadStatus = uploadIfEnabled(
+                GitHubUploader.RunInfo(
+                    startedAt = startedAt,
+                    finishedAt = System.currentTimeMillis(),
+                    rounds = completedRounds,
+                    network = networkLabel(),
+                    ipVersion = if (useIpv6) "IPv6" else "IPv4",
+                    config = config,
+                    error = lastError
+                ),
+                merged
+            )
+            AutoTestNotifier.showResult(
+                this, merged.firstOrNull(), merged.size, completedRounds, lastError, uploadStatus
+            )
         } finally {
             AutoTestState.setRunning(false)
             AutoTestState.release()
         }
     }
 
-    private fun reportProgress(text: String) {
+    private fun uploadIfEnabled(info: GitHubUploader.RunInfo, results: List<SpeedTestResult>): String? {
+        val settings = GitHubUploadSettings.load(this)
+        if (!settings.enabled) return null
+        reportProgress("正在上传到 GitHub...", force = true)
+        val report = GitHubUploader.buildReport(info, results)
+        return GitHubUploader.upload(settings, report, info.finishedAt)?.let { "GitHub：$it" }
+            ?: "已上传到 GitHub"
+    }
+
+    private fun networkLabel(): String {
+        val connectivity = getSystemService(ConnectivityManager::class.java) ?: return "unknown"
+        val capabilities = connectivity.getNetworkCapabilities(connectivity.activeNetwork) ?: return "none"
+        return when {
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+            else -> "other"
+        }
+    }
+
+    private fun reportProgress(text: String, force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (now - lastProgressAt < PROGRESS_INTERVAL_MS) return
+        if (!force && now - lastProgressAt < PROGRESS_INTERVAL_MS) return
         lastProgressAt = now
         AutoTestNotifier.updateProgress(this, text)
     }

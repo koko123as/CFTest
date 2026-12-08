@@ -62,7 +62,8 @@ object AutoTestNotifier {
         best: SpeedTestResult?,
         total: Int,
         rounds: Int,
-        error: String?
+        error: String?,
+        uploadStatus: String? = null
     ) {
         val builder = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
@@ -70,8 +71,9 @@ object AutoTestNotifier {
             .setContentIntent(openAppIntent(context))
 
         if (best == null) {
+            val text = listOfNotNull(error ?: "共 $rounds 轮", uploadStatus).joinToString(" · ")
             builder.setContentTitle("定时测速完成，未找到可用 IP")
-                .setContentText(error ?: "共 $rounds 轮")
+                .setContentText(text)
         } else {
             val speed = if (best.downloadSpeed > 0) " · ${String.format("%.2f", best.downloadSpeed)} MB/s" else ""
             val detail = "${String.format("%.0f", best.avgLatency)} ms$speed · ${best.regionCode}"
@@ -79,7 +81,13 @@ object AutoTestNotifier {
                 .setContentText(detail)
                 .setStyle(
                     NotificationCompat.BigTextStyle()
-                        .bigText("$detail\n共 $rounds 轮，找到 $total 个可用 IP，已存入历史记录")
+                        .bigText(
+                            listOfNotNull(
+                                detail,
+                                "共 $rounds 轮，找到 $total 个可用 IP，已存入历史记录",
+                                uploadStatus
+                            ).joinToString("\n")
+                        )
                 )
                 .addAction(0, "复制 IP", copyIntent(context, best.ipAddress))
         }
